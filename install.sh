@@ -1,9 +1,10 @@
 #!/bin/sh
-# Install cc-tools without sudo. Choose the tools:  install.sh [ccs] [cci]
-#   ccs  Claude Code session menu and archive: links bin/ into ~/.local/bin
-#   cci  Alt+I in zsh asks Claude for a command: one `source` line in ~/.zshrc
+# Install cc-tools without sudo. Choose the tools:  install.sh [ccs] [cci] [ccline]
+#   ccs     Claude Code session menu and archive: links bin/ into ~/.local/bin
+#   cci     Alt+I in zsh asks Claude for a command: one `source` line in ~/.zshrc
+#   ccline  status line with context use and cache countdown: statusLine in ~/.claude/settings.json
 # With no arguments it asks about each tool (from a script it installs ccs only, as before).
-# Run again any time; `git pull` updates both in place.
+# Run again any time; `git pull` updates the tools in place.
 set -e
 repo=$(cd "$(dirname "$0")" && pwd)
 bin="$HOME/.local/bin"
@@ -20,11 +21,12 @@ elif [ -t 0 ]; then
     tools=""
     ask "Install ccs (Claude Code session menu and archive)?" && tools="ccs"
     ask "Install cci (Alt+I in zsh asks Claude for a shell command)?" && tools="$tools cci"
+    ask "Install ccline (status line: context use and prompt-cache countdown)?" && tools="$tools ccline"
 else
     tools="ccs"
 fi
 for tool in $tools; do
-    case $tool in ccs|cci) ;; *) echo "unknown tool: $tool (choose ccs and/or cci)"; exit 1 ;; esac
+    case $tool in ccs|cci|ccline) ;; *) echo "unknown tool: $tool (choose from ccs, cci, ccline)"; exit 1 ;; esac
 done
 
 install_ccs() {
@@ -69,6 +71,27 @@ install_cci() {
     fi
     command -v zsh >/dev/null || echo "warning: zsh not found; cci works only in zsh"
     command -v claude >/dev/null || echo "warning: claude not found on PATH; cci needs Claude Code"
+}
+
+install_ccline() {
+    python3 - "$repo/statusline/ccline.py" <<'EOF'
+import json, shutil, sys
+from pathlib import Path
+f = Path.home() / ".claude" / "settings.json"
+settings = json.loads(f.read_text()) if f.is_file() else {}
+new = {"type": "command", "command": f'python3 "{sys.argv[1]}"', "refreshInterval": 5}
+old = settings.get("statusLine")
+if old == new:
+    print("ccline is already your status line")
+    sys.exit(0)
+if old:
+    shutil.copy(f, f.with_name("settings.json.bak-ccline"))
+    print(f"replaced your status line ({old.get('command')}); the old settings are in {f}.bak-ccline")
+settings["statusLine"] = new
+f.parent.mkdir(parents=True, exist_ok=True)
+f.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+print(f"set the status line in {f}; it shows from the next claude start")
+EOF
 }
 
 for tool in $tools; do "install_$tool"; done

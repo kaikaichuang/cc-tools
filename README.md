@@ -1,9 +1,10 @@
 # cc-tools
 
-給 Claude Code 用的小工具。不需要 sudo，只用 Python 3（3.7 以上）內建套件。兩個工具可以分開裝：
+給 Claude Code 用的小工具。不需要 sudo，只用 Python 3（3.7 以上）內建套件。三個工具可以分開裝：
 
 - **ccs**：用選單進入 Claude Code session，或把用不到的 session 封存起來。
 - **cci**：在 zsh 打一句描述，按 Alt+I，Claude 把它換成一行指令。
+- **ccline**：status line 顯示 context 用量和 prompt cache 還剩多久變 cold。
 
 ## ccs：管理 Claude Code session
 
@@ -86,17 +87,29 @@ du -sh -- *(ND/) 2>/dev/null | sort -rh | head -n 10      ← 約 2–3 秒後�
 
 需要 zsh 和已登入的 Claude Code。
 
+## ccline：status line（context 用量 + cache 倒數）
+
+```
+ctx: 70k/1000k (7%) | cache: warm 52m left (sent 12:23)
+```
+
+- `ctx`：這個 session 用了多少 context。
+- `cache`：仿 VS Code 的倒數。主 agent 每送一次 request 就從 TTL（通常 60 分鐘）重新倒數，包括 subagent 結果回來後主 agent 送的那次；subagent 自己的 request 不算。剩 10 分鐘內變黃、5 分鐘內變紅，過了顯示 `cache: cold (last HH:MM)`。
+- 時間取自 session transcript 裡主 agent 最後一筆 `api-request` 紀錄。Claude Code 給 status line 的 `prompt_cache.expires_at` 會漏掉 subagent 回來後的 request，中斷後還會變成空的，所以不用它。
+- 每 5 秒更新一次。每次 cache 被重新計時，會在 `~/.local/share/ccline/cache.log`（可以用 `CCLINE_DIR` 改位置）記一行，方便查是什麼讓它重新計時。
+
 ## 安裝（新機器，不需要 sudo）
 
 ```bash
 git clone https://github.com/kaikaichuang/cc-tools ~/.local/share/cc-tools
-~/.local/share/cc-tools/install.sh            # 逐一詢問要不要裝 ccs、cci
-~/.local/share/cc-tools/install.sh ccs        # 只裝 ccs
-~/.local/share/cc-tools/install.sh cci        # 只裝 cci
+~/.local/share/cc-tools/install.sh               # 逐一詢問要不要裝 ccs、cci、ccline
+~/.local/share/cc-tools/install.sh ccs           # 只裝 ccs
+~/.local/share/cc-tools/install.sh cci ccline    # 只裝 cci 和 ccline
 ```
 
 - ccs：把 `bin/` 裡的工具連結到 `~/.local/bin`。如果 `~/.local/bin` 不在 PATH 裡，它會告訴你要加哪一行。
 - cci：在 `~/.zshrc` 最後加一行 `source .../cci/cci.zsh`。重跑不會重複加。
+- ccline：在 `~/.claude/settings.json` 設定 `statusLine`，指向 repo 裡的 `statusline/ccline.py`，其他設定不動。原本有別的 status line 的話，舊的 settings 會留在 `settings.json.bak-ccline`。下次啟動 claude 生效。
 
 外掛（選用）：在 Claude 裡輸入
 
@@ -124,6 +137,8 @@ ccs --uninstall
 
 cci：刪掉 `~/.zshrc` 裡標著 `# cci` 的那一行。問答紀錄留在 `~/.local/share/cci/`，不要的話自己刪。
 
+ccline：刪掉 `~/.claude/settings.json` 裡的 `statusLine`（或用 `/statusline` 換成別的）。紀錄留在 `~/.local/share/ccline/`。
+
 ## 從 cc-archive 升級
 
 ```bash
@@ -135,15 +150,17 @@ claude plugin uninstall cc-archive@cc-tools && claude plugin install ccs@cc-tool
 ## 更新
 
 ```bash
-ccs --update                                          # CLI（也會一起更新 cci 的程式碼）
+ccs --update                                          # CLI（也會一起更新 cci、ccline 的程式碼）
 claude plugin update ccs@cc-tools                     # 外掛，之後在 Claude 裡執行 /reload-plugins
-git -C ~/.local/share/cc-tools pull                   # 只裝 cci 時用這個更新
+git -C ~/.local/share/cc-tools pull                   # 沒裝 ccs 時用這個更新
 ```
+
+cci 和 ccline 直接執行 repo 裡的檔案，所以更新程式碼就生效，不必重跑 `install.sh`。
 
 ## 開發
 
 ```bash
-python3 -m unittest discover -s tests                 # ccs 與 cci 測試（用假的 HOME 和假的 claude，不會碰到真的 session）
+python3 -m unittest discover -s tests                 # ccs、cci、ccline 測試（用假的 HOME 和假的 claude，不會碰到真的 session）
 claude plugin validate plugins/ccs
 (cd plugins/ccs && claude plugin test .)              # 外掛測試
 ```
