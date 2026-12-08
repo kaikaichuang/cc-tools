@@ -361,7 +361,7 @@ def update():
     if not (repo / ".git").exists():
         sys.exit(f"{repo} is not a git checkout; reinstall with install.sh")
     subprocess.run(["git", "-C", str(repo), "pull", "--ff-only"], check=True)
-    subprocess.run([str(repo / "install.sh")], check=True)  # links tools added since, moves old data
+    subprocess.run([str(repo / "install.sh"), "ccs"], check=True)  # links tools added since, moves old data
     subprocess.run([sys.executable, str(Path(__file__).resolve()), "--version"])
 
 

@@ -1,6 +1,9 @@
 # cc-tools
 
-給 Claude Code 用的小工具。不需要 sudo，只用 Python 3 內建套件。
+給 Claude Code 用的小工具。不需要 sudo，只用 Python 3（3.7 以上）內建套件。兩個工具可以分開裝：
+
+- **ccs**：用選單進入 Claude Code session，或把用不到的 session 封存起來。
+- **cci**：在 zsh 打一句描述，按 Alt+I，Claude 把它換成一行指令。
 
 ## ccs：管理 Claude Code session
 
@@ -66,14 +69,34 @@ ccs 每次執行時（外掛會在每次啟動 Claude 時也跑一次），會�
 /unarchive list       列出已封存的 session
 ```
 
+## cci：Alt+I 叫 Claude 產生指令
+
+仿 VS Code terminal 的 Ctrl+I（Copilot inline chat），但用你自己的 Claude Code，任何 terminal 都能用。Ctrl+I 在 terminal 裡等於 Tab，所以改用 Alt+I。
+
+```
+找出目前資料夾下最大的10個子資料夾      ← 打描述，按 Alt+I
+du -sh -- *(ND/) 2>/dev/null | sort -rh | head -n 10      ← 約 2–3 秒後換成指令，確認後按 Enter
+```
+
+- prompt 移植自 Copilot：同樣的規則與範例，並附上 shell、目前目錄、上一個指令，以及在 tmux 裡時畫面最後 40 行（上一個指令的輸出）。
+- `{commit_id}` 這種大括號是要你自己填的地方；模型不確定時不改你的命令列，改在下方顯示原因。
+- 用 `claude -p --model sonnet`，不存 Claude session、不給任何工具，它不會自己執行東西。
+- 每次問答都記在 `~/.local/share/cci/history.jsonl`（可以用 `CCI_DIR` 改位置），一行一筆：時間、目錄、git branch、問題、回答。
+- 想讓它知道這台機器的事，寫在同一個資料夾的 `notes.txt`，例如 `Large data lives in /data1/kevin (a separate disk).`
+
+需要 zsh 和已登入的 Claude Code。
+
 ## 安裝（新機器，不需要 sudo）
 
 ```bash
 git clone https://github.com/kaikaichuang/cc-tools ~/.local/share/cc-tools
-~/.local/share/cc-tools/install.sh
+~/.local/share/cc-tools/install.sh            # 逐一詢問要不要裝 ccs、cci
+~/.local/share/cc-tools/install.sh ccs        # 只裝 ccs
+~/.local/share/cc-tools/install.sh cci        # 只裝 cci
 ```
 
-`install.sh` 會把 `bin/` 裡的工具連結到 `~/.local/bin`。如果 `~/.local/bin` 不在 PATH 裡，它會告訴你要加哪一行。
+- ccs：把 `bin/` 裡的工具連結到 `~/.local/bin`。如果 `~/.local/bin` 不在 PATH 裡，它會告訴你要加哪一行。
+- cci：在 `~/.zshrc` 最後加一行 `source .../cci/cci.zsh`。重跑不會重複加。
 
 外掛（選用）：在 Claude 裡輸入
 
@@ -99,6 +122,8 @@ ccs --uninstall
 
 任何一個 session 搬不回去，就會在刪除任何東西之前停下來。cc-tools 的程式碼本身不會被刪，完成後會印出刪除它的指令。
 
+cci：刪掉 `~/.zshrc` 裡標著 `# cci` 的那一行。問答紀錄留在 `~/.local/share/cci/`，不要的話自己刪。
+
 ## 從 cc-archive 升級
 
 ```bash
@@ -110,14 +135,15 @@ claude plugin uninstall cc-archive@cc-tools && claude plugin install ccs@cc-tool
 ## 更新
 
 ```bash
-ccs --update                                          # CLI
+ccs --update                                          # CLI（也會一起更新 cci 的程式碼）
 claude plugin update ccs@cc-tools                     # 外掛，之後在 Claude 裡執行 /reload-plugins
+git -C ~/.local/share/cc-tools pull                   # 只裝 cci 時用這個更新
 ```
 
 ## 開發
 
 ```bash
-python3 -m unittest discover -s tests                 # CLI 測試（用假的 HOME，不會碰到真的 session）
+python3 -m unittest discover -s tests                 # ccs 與 cci 測試（用假的 HOME 和假的 claude，不會碰到真的 session）
 claude plugin validate plugins/ccs
 (cd plugins/ccs && claude plugin test .)              # 外掛測試
 ```
